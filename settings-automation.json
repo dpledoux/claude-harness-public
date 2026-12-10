@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "_doc": "Factory goal-session overlay (HARNESS-SHIPPED single source of truth; installed to ~/.claude by install-harness.ps1). Loaded ONLY by factory goal-sessions via `claude -p --settings <~/.claude>/settings-automation.json` (merges over project settings.json for that invocation). Registers the PreToolUse hooks every goal-session needs: (1) the Z1 tiered-vetting hook via $Z1_HOOK and (2) the B15 pipeline transition gate via $FACTORY_GATE_HOOK. Registration is generic so it lives here; the heartbeat BINDS each env var to wherever that hook file actually lives (vet-tool-call.js stays project-wired because it has project-layer safety state; the stateless transition gate is the inherited ~/.claude copy). Interactive sessions never pass --settings, so they never load this; both hooks ALSO self-gate on Z1_VET=1 as belt-and-suspenders. Denies are exit-code-2 (authoritative, beat permissions.allow); allows suppress the prompt so goal-sessions run unattended without --dangerously-skip-permissions.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$Z1_HOOK\""
+          },
+          {
+            "type": "command",
+            "command": "node \"$FACTORY_GATE_HOOK\""
+          }
+        ]
+      }
+    ]
+  }
+}

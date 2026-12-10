@@ -1,0 +1,14 @@
+# Local environment / secrets - never commit
+*.env
+*.env.local
+.factory.env.local
+
+# Runtime state - machine-specific, never part of the harness
+safety/decisions.json
+safety/z1-review.log
+*.log
+
+# OS / editor noise
+Thumbs.db
+.DS_Store
+*.swp

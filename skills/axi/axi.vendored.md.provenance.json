@@ -1,0 +1,7 @@
+{
+    "source":  "https://raw.githubusercontent.com/kunchenguid/axi/main/.agents/skills/axi/SKILL.md",
+    "license":  "https://raw.githubusercontent.com/kunchenguid/axi/main/LICENSE",
+    "sha256":  "af5673bea262da7c40611ec4e024c4d0f831fa703edf0b9a758211cfb44de144",
+    "vendoredAt":  "2026-06-09T01:51:34.0690810Z",
+    "note":  "Verbatim upstream. Do not hand-edit; local deltas go in the sibling .overlay.md."
+}

@@ -1,0 +1,100 @@
+name: harness-ci
+
+# Deterministic gates so a planned, green PR can land without per-PR human review.
+# Everything here is fast + free (no model calls). See HARNESS-MANIFEST.md.
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: harness-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PowerShell syntax (all .ps1 parse clean)
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs) | Out-Null
+            if ($errs.Count -gt 0) {
+              Write-Host "::error file=$($_.FullName)::PowerShell parse error"
+              $errs | ForEach-Object { Write-Host "  $($_.Message)" }
+              $bad++
+            }
+          }
+          if ($bad -gt 0) { exit 1 }
+          Write-Host "ps1 syntax: ok"
+
+      - name: ASCII-only (.ps1) -- PS 5.1 mis-reads non-ASCII as Win-1252
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
+            $n = @($bytes | Where-Object { $_ -gt 127 }).Count
+            if ($n -gt 0) { Write-Host "::error file=$($_.FullName)::$n non-ASCII byte(s)"; $bad++ }
+          }
+          if ($bad -gt 0) { exit 1 }
+          Write-Host "ascii: ok"
+
+      - name: Skill frontmatter (name + description present)
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem -Path skills -Recurse -Filter SKILL.md | ForEach-Object {
+            $c = Get-Content $_.FullName -Raw
+            if ($c -notmatch '(?s)^---\s*\r?\n.*?name:\s*\S.*?description:\s*\S.*?\r?\n---') {
+              Write-Host "::error file=$($_.FullName)::missing/invalid frontmatter (name + description)"
+              $bad++
+            }
+          }
+          if ($bad -gt 0) { exit 1 }
+          Write-Host "skill frontmatter: ok"
+
+      - name: AXI conformance-checker self-test
+        shell: pwsh
+        run: |
+          $ck = "skills/axi/axi-conformance-check.ps1"
+          if (-not (Test-Path $ck)) { Write-Host "::error::missing $ck"; exit 1 }
+          Set-Content -Path clean.txt -Value "count: 3 of 30 total`nhelp[1]: run view <id>"
+          Set-Content -Path blank.txt -Value ""
+          Set-Content -Path leak.txt  -Value "Error`n    at Object.<anonymous> (/a/x.js:1:2)"
+          $fail = 0
+          pwsh -File $ck -InputFile clean.txt -Strict -Name ci-clean > $null
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::clean sample should pass (exit 0), got $LASTEXITCODE"; $fail++ }
+          pwsh -File $ck -InputFile blank.txt -Strict -Name ci-blank > $null
+          if ($LASTEXITCODE -ne 2) { Write-Host "::error::blank should block (exit 2), got $LASTEXITCODE"; $fail++ }
+          pwsh -File $ck -InputFile leak.txt -Strict -Name ci-leak > $null
+          if ($LASTEXITCODE -ne 2) { Write-Host "::error::leaked stack trace should block (exit 2), got $LASTEXITCODE"; $fail++ }
+          if ($fail -gt 0) { exit 1 }
+          Write-Host "axi self-test: ok"
+          exit 0   # reset trailing $LASTEXITCODE (the leak test returns 2 by design)
+
+      - name: Vendored-skill drift-check (advisory)
+        shell: pwsh
+        run: |
+          $script = "skills/vendor-skill/update-vendored-skill.ps1"
+          if (-not (Test-Path $script)) { Write-Host "no vendor-skill script; skipping"; exit 0 }
+          Get-ChildItem -Path skills -Recurse -Filter *.vendored.md | ForEach-Object {
+            $prov = "$($_.FullName).provenance.json"
+            if (Test-Path $prov) {
+              $src = (Get-Content $prov -Raw | ConvertFrom-Json).source
+              pwsh -File $script -UpstreamUrl $src -TargetPath $_.FullName > $null 2>&1
+              if ($LASTEXITCODE -eq 3) { Write-Host "::warning file=$($_.FullName)::vendored skill drifted from upstream -- open a refresh PR (-Apply)" }
+              else { Write-Host "in-sync: $($_.Name)" }
+            }
+          }
+          Write-Host "drift-check: done (advisory; never blocks)"
+          exit 0   # advisory: never fail on a drifted/non-zero vendor-script exit

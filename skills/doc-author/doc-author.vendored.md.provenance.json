@@ -1,0 +1,7 @@
+{
+    "source":  "https://raw.githubusercontent.com/mintlify/docs/main/.claude/skills/doc-author/SKILL.md",
+    "license":  "MIT",
+    "sha256":  "0ef86984c3bbf7b7eafc82c7006d162cf6c076749f45c2c5d16d75b09a783c67",
+    "vendoredAt":  "2026-06-07T20:08:39.7901361Z",
+    "note":  "Verbatim upstream (mintlify/docs). Do not hand-edit; local deltas go in doc-author.overlay.md."
+}
